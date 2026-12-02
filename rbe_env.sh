@@ -25,7 +25,7 @@ export USE_REWRAPPER=true
 export SOONG_NINJA=ninja
 
 # 1. Parallelism & Resource Tuning
-export NINJA_REMOTE_NUM_JOBS=150
+export NINJA_REMOTE_NUM_JOBS=300
 export RBE_local_resource_fraction=0.85
 export RBE_cas_concurrency=100
 export RBE_download_buffer_size=50000

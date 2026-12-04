@@ -473,7 +473,7 @@ copy_artifacts() {
     # uses this to fill in {{SECURITY_PATCH}}.
     SECURITY_PATCH="$(get_security_patch)"
 
-    cd "$repo"
+   # cd "$repo"
 
     # Drop the stock recovery/OTA package before uploading
     if [ "$TARGET" = "lineage" ] || [ "$TARGET" = "axion" ]; then

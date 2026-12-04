@@ -119,6 +119,9 @@ setup_git_auth() {
     git config --global --unset-all http.https://github.com/.extraHeader 2>/dev/null || true
     git config --global http.https://github.com/.extraHeader \
         "Authorization: Basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64)"
+
+    git config --global user.name "xc112lg"
+git config --global user.email "cabreraconte880@gmail.com"
 }
 
 load_env() {
@@ -128,6 +131,7 @@ load_env() {
         export $(cat ../.env | grep -v '#' | xargs)
     else
         echo env missing
+        exit 1
     fi
     # Runs in both build and upload modes — ensures auth is set before any
     # git clone / git push, even when common_prep() is skipped (upload mode).

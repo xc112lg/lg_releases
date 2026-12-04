@@ -492,30 +492,6 @@ copy_artifacts() {
 stage_artifacts() {
     local repo="$RELEASE_REPO"
 
-    # local built_zips=(out/target/product/*/*.zip)
-    # if [ ${#built_zips[@]} -eq 0 ]; then
-    #     echo "✗ No built zip found under out/target/product/*/ — did the build succeed?"
-    #     exit 1
-    # fi
-
-   # rm -rf "$repo"
-    git clone -q "https://github.com/xc112lg/${repo}" >/dev/null 2>&1
-
-    mv out/target/product/*/*.zip "$repo/"
-
-    for img in out/target/product/*/recovery.img; do
-        device=$(basename "$(dirname "$img")")
-        cp "$img" "$repo/${device}_recovery.img"
-    done
-
-    # for img in out/target/product/*/boot.img; do
-    #     device=$(basename "$(dirname "$img")")
-    #     cp "$img" "$repo/${device}_boot.img"
-    # done
-
-    # Global on purpose (no 'local') — read now while out/ is still relative
-    # to the source root, before we cd into $repo below. release_and_notify
-    # uses this to fill in {{SECURITY_PATCH}}.
     SECURITY_PATCH="$(get_security_patch)"
 
     cd "$repo"

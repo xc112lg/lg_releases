@@ -432,7 +432,21 @@ run_shinkai() {
 # ------------------------------------------------------------------------------
 get_security_patch() {
     local raw
-    raw=$(strings out/target/product/*/system/build.prop 2>/dev/null \
+    local prop_file=""
+    if [ -f "build.prop" ]; then
+        prop_file="build.prop"
+    else
+        for f in out/target/product/*/system/build.prop; do
+            [ -f "$f" ] && prop_file="$f" && break
+        done
+    fi
+
+    if [ -z "$prop_file" ]; then
+        echo "Unknown"
+        return
+    fi
+
+    raw=$(strings "$prop_file" 2>/dev/null \
         | grep -m1 '^ro\.build\.version\.security_patch=' \
         | cut -d= -f2)
 
@@ -488,10 +502,10 @@ copy_artifacts() {
     #     cp "$img" "$repo/${device}_boot.img"
     # done
 
-    # Global on purpose (no 'local') — read now while out/ is still relative
-    # to the source root, before we cd into $repo below. release_and_notify
-    # uses this to fill in {{SECURITY_PATCH}}.
-    SECURITY_PATCH="$(get_security_patch)"
+    for prop in out/target/product/*/system/build.prop; do
+        cp "$prop" "$repo/build.prop"
+        break
+    done
 
     # Drop the stock recovery/OTA package before uploading
     if [ "$TARGET" = "lineage" ] || [ "$TARGET" = "axion" ]; then
@@ -508,8 +522,6 @@ stage_artifacts() {
     # yet. sync_release_repo clones it if missing, or updates it if present.
     sync_release_repo || exit 1
 
-    SECURITY_PATCH="$(get_security_patch)"
-
     # Move any build output still in out/. In build mode copy_artifacts already
     # did this, so these globs match nothing and the mv is a harmless no-op.
     mv out/target/product/*/*.zip "$repo/" 2>/dev/null || true
@@ -517,8 +529,15 @@ stage_artifacts() {
         device=$(basename "$(dirname "$img")")
         cp "$img" "$repo/${device}_recovery.img"
     done
+    for prop in out/target/product/*/system/build.prop; do
+        cp "$prop" "$repo/build.prop"
+        break
+    done
 
     cd "$repo" || { echo "✗ $repo not found, cannot stage release"; exit 1; }
+
+    SECURITY_PATCH="$(get_security_patch)"
+    rm -f build.prop
 
     # Drop the stock recovery/OTA package before uploading
     if [ "$TARGET" = "lineage" ] || [ "$TARGET" = "axion" ]; then

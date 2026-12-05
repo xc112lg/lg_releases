@@ -271,8 +271,10 @@ run_crdroid() {
 
         # sed -i 's/vendor\.usb\.rndis\.func\.name=rnsis_bam/vendor.usb.rndis.func.name=rndis_bam \\/' device/lge/msm8996-common/vendor_prop.mk
         # sed -i '/vendor\.usb\.rndis\.func\.name=rndis_bam \\/a\    persist.vendor.usb.config.extra=none' device/lge/msm8996-common/vendor_prop.mk
-set +u
-     . build/envsetup.sh
+    set +Eeuo pipefail
+    trap - ERR
+
+    . build/envsetup.sh
 
     local devices=(${ROM_DEVICES[crdroid]})
     if [ "$DEVICE" != "all" ]; then
@@ -280,19 +282,18 @@ set +u
     fi
 
     for dev in "${devices[@]}"; do
-        lunch "lineage_${dev}-bp4a-userdebug"
-        make installclean
-        m bacon
-        if [ $? -ne 0 ]; then
-            echo "✗ Build failed for $dev — aborting, skipping upload."
-            exit 1
-        fi
+        lunch "lineage_${dev}-bp4a-userdebug" || { echo "✗ lunch failed for $dev"; exit 1; }
+        make installclean || { echo "✗ installclean failed for $dev"; exit 1; }
+        m bacon || { echo "✗ Build failed for $dev — aborting, skipping upload."; exit 1; }
 
-    copy_artifacts
-    rm -rf out/target/product/${dev}    
+        copy_artifacts
+        rm -rf "out/target/product/${dev}"
     done
-set -u
+
+    set -Eeuo pipefail
+    trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
     run_upload_crdroid
+
 }
 
 # ------------------------------------------------------------------------------

@@ -244,7 +244,6 @@ run_crdroid() {
     common_prep
        repo init -u https://github.com/crdroidandroid/android.git -b 16.0 --git-lfs --no-clone-bundle --depth=1
        git clone https://github.com/xc112lg/local_manifests --depth 1 -b ll .repo/local_manifests
-       cd frameworks/base;git reset --hard 71eec03e;cd -
        curl -sf https://raw.githubusercontent.com/xc112lg/lg_releases/refs/heads/main/resync.sh | bash
     common_env_exports
     fixesdev

@@ -32,6 +32,17 @@
 #   RELEASE_REPO=some_other_repo ./build.sh lunaris
 # ==============================================================================
 set -euo pipefail
+
+on_error() {
+    local code=$?
+    echo "✗ FAILED (exit $code) at line $1: $2" >&2
+}
+trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
+
+on_exit() {
+    echo "▶ script exited with status $?" >&2
+}
+trap on_exit EXIT
 shopt -s nullglob
 
 TARGET="${1:-}"

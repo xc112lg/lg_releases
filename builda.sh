@@ -255,8 +255,8 @@ run_crdroid() {
     common_prep
        repo init -u https://github.com/crdroidandroid/android.git -b 16.0 --git-lfs --no-clone-bundle --depth=1
        git clone https://github.com/xc112lg/local_manifests --depth 1 -b ll .repo/local_manifests
-      #curl -sf https://raw.githubusercontent.com/xc112lg/lg_releases/refs/heads/main/resync.sh | bash || echo "⚠ repo sync had errors, continuing anyway..."
-        repo sync -c -j64 --force-sync --no-clone-bundle --no-tags --prune --optimized-fetch --force-remove-dirty || echo "⚠ Re-sync finished with errors, continuing..."
+      curl -sf https://raw.githubusercontent.com/xc112lg/lg_releases/refs/heads/main/resync.sh | bash || echo "⚠ repo sync had errors, continuing anyway..."
+        #repo sync -c -j64 --force-sync --no-clone-bundle --no-tags --prune --optimized-fetch --force-remove-dirty || echo "⚠ Re-sync finished with errors, continuing..."
 
 
         common_env_exports

@@ -283,7 +283,7 @@ run_crdroid() {
 
     for dev in "${devices[@]}"; do
         lunch "lineage_${dev}-bp4a-userdebug" || { echo "✗ lunch failed for $dev"; exit 1; }
-        make installclean || { echo "✗ installclean failed for $dev"; exit 1; }
+        #make installclean || { echo "✗ installclean failed for $dev"; exit 1; }
         m bacon || { echo "✗ Build failed for $dev — aborting, skipping upload."; exit 1; }
 
         copy_artifacts

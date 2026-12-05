@@ -271,7 +271,7 @@ run_crdroid() {
 
         # sed -i 's/vendor\.usb\.rndis\.func\.name=rnsis_bam/vendor.usb.rndis.func.name=rndis_bam \\/' device/lge/msm8996-common/vendor_prop.mk
         # sed -i '/vendor\.usb\.rndis\.func\.name=rndis_bam \\/a\    persist.vendor.usb.config.extra=none' device/lge/msm8996-common/vendor_prop.mk
-
+set +u
      . build/envsetup.sh
 
     local devices=(${ROM_DEVICES[crdroid]})
@@ -291,7 +291,7 @@ run_crdroid() {
     copy_artifacts
     rm -rf out/target/product/${dev}    
     done
-
+set -u
     run_upload_crdroid
 }
 

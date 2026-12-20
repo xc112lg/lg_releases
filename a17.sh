@@ -165,6 +165,12 @@ build_rom() {
     export TARGET_ENABLE_BLUR=false AXION_MAINTAINER=xc112lg
     export USE_CCACHE=1 CCACHE_MAXSIZE=50G SKIP_ABI_CHECKS=true
 
+    local rbe_config="$stage_dir/rbe_env.sh"
+    if ! curl -fsSL https://raw.githubusercontent.com/xc112lg/lg_releases/refs/heads/main/rbe_env.sh -o "$rbe_config" ||
+        ! source "$rbe_config"; then
+        printf 'Warning: Could not load the RBE setup. Continuing with the available build environment.\n' >&2
+    fi
+
     prepare_sources || die "Could not apply the $TARGET device adjustments."
     source build/envsetup.sh || die "Could not load the Android build environment."
 

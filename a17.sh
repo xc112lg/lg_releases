@@ -98,6 +98,10 @@ init_sources() {
         local auth
         auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0) ||
             die "Could not prepare GitHub credentials."
+        # Reset inherited headers so GitHub gets only one Authorization header.
+        export "GIT_CONFIG_KEY_${config_index}=http.https://github.com/.extraHeader"
+        export "GIT_CONFIG_VALUE_${config_index}="
+        config_index=$((config_index + 1))
         export "GIT_CONFIG_KEY_${config_index}=http.https://github.com/.extraHeader"
         export "GIT_CONFIG_VALUE_${config_index}=Authorization: Basic $auth"
         export GIT_CONFIG_COUNT=$((config_index + 1))
@@ -137,17 +141,22 @@ msm8996 = "hardware/qcom-caf/msm8996"
 # that are tied to the Android platform release.
 projects["hardware/lge"].set("revision", revision)
 common = projects[qcom_common]
-common.attrib.update(remote="gh", revision=revision)
-for removal in root.findall("remove-project"):
-    if removal.get("path") == qcom_common:
-        # Axion names its fork differently, so match the project by path.
-        removal.attrib.pop("name", None)
+common_removal = root.find(f"remove-project[@path='{qcom_common}']")
 
 # The Android 17 msm8996 tree supplies its own pickup files. Evolution still
 # includes legacy HALs in its upstream manifest, so replace those when present.
-for link in common.findall("linkfile"):
-    if link.get("dest") in (f"{msm8996}/Android.bp", f"{msm8996}/Android.mk"):
-        common.remove(link)
+if target == "evolution":
+    common.attrib.update(remote="gh", revision=revision)
+    for link in common.findall("linkfile"):
+        if link.get("dest") in (f"{msm8996}/Android.bp", f"{msm8996}/Android.mk"):
+            common.remove(link)
+    ET.SubElement(
+        common, "linkfile", src="os_pickup_qssi.bp", dest="hardware/qcom-caf/sm8850/Android.bp"
+    )
+else:
+    # Keep upstream Qualcomm namespace linkfiles, including crDroid's SM8850.
+    root.remove(common_removal)
+    root.remove(common)
 
 hal_paths = [f"{msm8996}/{hal}" for hal in ("audio", "display", "media")]
 insert_at = list(root).index(projects[hal_paths[0]])
@@ -214,10 +223,13 @@ build_rom() {
     export USE_CCACHE=1 CCACHE_MAXSIZE=50G SKIP_ABI_CHECKS=true
 
     local rbe_config="$stage_dir/rbe_env.sh"
-    if ! curl -fsSL https://raw.githubusercontent.com/xc112lg/lg_releases/refs/heads/main/rbe_env.sh -o "$rbe_config" ||
-        ! source "$rbe_config"; then
-        printf 'Warning: Could not load the RBE setup. Continuing with the available build environment.\n' >&2
-    fi
+    curl -fsSL https://raw.githubusercontent.com/xc112lg/lg_releases/refs/heads/main/rbe_env.sh -o "$rbe_config" ||
+        die "Could not fetch the RBE setup."
+    source "$rbe_config" || die "Could not load the RBE setup."
+    [[ "${USE_RBE:-}" == 1 && "${USE_REWRAPPER:-}" == true &&
+        -n "${RBE_DIR:-}" && -x "$RBE_DIR/rewrapper" && -x "$RBE_DIR/reproxy" ]] ||
+        die "The RBE setup did not enable a working reclient."
+    printf 'RBE enabled with client at %s\n' "$RBE_DIR"
 
     prepare_sources || die "Could not apply the $TARGET device adjustments."
     source build/envsetup.sh || die "Could not load the Android build environment."

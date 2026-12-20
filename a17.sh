@@ -203,6 +203,13 @@ endif
 
     case "$TARGET" in
         crdroid)
+            # Use the same Soong memory and GC settings as the blossom build.
+            local soong_patch="$stage_dir/blossom-soong-memory.patch"
+            curl -fsSL https://github.com/xc112lg/build_soong/commit/79778bd182d3d06aadf8be9e6d8b3abae15bdb77.patch \
+                -o "$soong_patch" || return 1
+            if ! git -C build/soong apply --reverse --check "$soong_patch" 2>/dev/null; then
+                git -C build/soong apply "$soong_patch" || return 1
+            fi
             sed -i 's|"${MAINTAINER:-}"|"xc112lg"|' vendor/lineage/build/tools/createjson.sh
             ;;
         shinkai)

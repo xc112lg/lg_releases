@@ -109,26 +109,74 @@ init_sources() {
     mkdir -p .repo/local_manifests || die "Could not create the local manifest directory."
 
     local overlay="$stage_dir/lg-manifests"
-    git clone --quiet --depth 1 -b a17 https://github.com/xc112lg/local_manifests.git "$overlay" ||
-        die "Could not fetch the LG Android 17 local manifest."
-
-    # Replace the base Qualcomm common project by path so this also covers
-    # Axion's fork. Only Evolution still carries the old msm8996 HAL projects.
-    sed -E \
-        -e 's@<remove-project path="hardware/qcom-caf/common"[^>]*/>@<remove-project path="hardware/qcom-caf/common" />@' \
-        -e '/<project path="hardware\/qcom-caf\/common"/ s@ groups="qcom"@ groups="qcom" remote="gh" revision="lineage-24.0"@' \
-        -e '/<remove-project path="hardware\/qcom-caf\/msm8996\// s@ */>@ optional="true" />@' \
-        "$overlay/local_manifests.xml" > .repo/local_manifests/local_manifests.xml ||
+    git clone --quiet --depth 1 -b ll https://github.com/xc112lg/local_manifests.git "$overlay" ||
+        die "Could not fetch the LG ll local manifest."
+    prepare_local_manifest "$overlay/local_manifests.xml" "$stage_dir/local_manifests.xml" ||
+        die "Could not adapt the ll manifest for Android 17."
+    mv -- "$stage_dir/local_manifests.xml" .repo/local_manifests/local_manifests.xml ||
         die "Could not install the Android 17 local manifest."
-
-    if [[ "$TARGET" == evolution ]]; then
-        sed -i 's@name="xc112lg/testkey" path="vendor/lineage-priv/keys" remote="gh" revision="crd17"@name="xc112lg/key17" path="vendor/evolution-priv/keys" remote="gh" revision="evo"@' \
-            .repo/local_manifests/local_manifests.xml ||
-            die "Could not select the Evolution X signing manifest."
-    fi
 
     repo sync -c -j"${SYNC_JOBS:-16}" --force-sync --no-clone-bundle --no-tags --prune --optimized-fetch ||
         die "Android 17 source sync failed."
+}
+
+prepare_local_manifest() {
+    python3 - "$1" "$2" "$TARGET" <<'PY'
+import sys
+from xml.etree import ElementTree as ET
+
+source, output, target = sys.argv[1:]
+manifest = ET.parse(source)
+root = manifest.getroot()
+projects = {project.get("path"): project for project in root.findall("project")}
+revision = "lineage-24.0"
+qcom_common = "hardware/qcom-caf/common"
+msm8996 = "hardware/qcom-caf/msm8996"
+
+# Keep the ll device, vendor, and kernel forks. Update the hardware trees
+# that are tied to the Android platform release.
+projects["hardware/lge"].set("revision", revision)
+common = projects[qcom_common]
+common.attrib.update(remote="gh", revision=revision)
+for removal in root.findall("remove-project"):
+    if removal.get("path") == qcom_common:
+        # Axion names its fork differently, so match the project by path.
+        removal.attrib.pop("name", None)
+
+# The Android 17 msm8996 tree supplies its own pickup files. Evolution still
+# includes legacy HALs in its upstream manifest, so replace those when present.
+for link in common.findall("linkfile"):
+    if link.get("dest") in (f"{msm8996}/Android.bp", f"{msm8996}/Android.mk"):
+        common.remove(link)
+
+hal_paths = [f"{msm8996}/{hal}" for hal in ("audio", "display", "media")]
+insert_at = list(root).index(projects[hal_paths[0]])
+for path in hal_paths:
+    removal = ET.Element("remove-project", path=path, optional="true")
+    removal.tail = "\n  "
+    root.insert(insert_at, removal)
+    insert_at += 1
+
+project = ET.Element("project", {
+    "path": msm8996,
+    "name": "Inkypen79/android_hardware_qcom-caf_msm8996",
+    "remote": "gh",
+    "revision": revision,
+    "groups": "qcom",
+    "clone-depth": "1",
+})
+project.tail = "\n  "
+root.insert(insert_at, project)
+for path in hal_paths[:2]:
+    projects[path].set("revision", revision)
+
+if target == "evolution":
+    projects["vendor/lineage-priv/keys"].attrib.update(
+        name="xc112lg/key17", path="vendor/evolution-priv/keys", revision="evo"
+    )
+
+manifest.write(output, encoding="UTF-8", xml_declaration=True)
+PY
 }
 
 prepare_sources() {

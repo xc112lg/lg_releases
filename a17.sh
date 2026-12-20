@@ -210,6 +210,10 @@ endif
             if ! git -C build/soong apply --reverse --check "$soong_patch" 2>/dev/null; then
                 git -C build/soong apply "$soong_patch" || return 1
             fi
+            # Android 17 ships AIDL System Suspend from base_system.mk and has
+            # removed Configstore, so neither legacy package is needed.
+            sed -i -E '/^# (Configstore|System Suspend)$/{N;N;/\nPRODUCT_PACKAGES \+= \\\n[[:blank:]]+(disable_configstore|android\.system\.suspend@1\.0)$/d;}' \
+                device/lge/msm8996-common/msm8996.mk || return 1
             sed -i 's|"${MAINTAINER:-}"|"xc112lg"|' vendor/lineage/build/tools/createjson.sh
             ;;
         shinkai)

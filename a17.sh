@@ -225,6 +225,13 @@ endif
                 sed -i '/^get_prop(flags_health_check, vendor_persist_camera_prop)$/d' "$flags_policy" ||
                     return 1
             fi
+            # Android 17 provides the level 6 framework compatibility matrix
+            # for this legacy set of HALs.
+            local device_manifest=device/lge/msm8996-common/manifest.xml
+            if grep -Eq '^<manifest .*target-level="5"' "$device_manifest"; then
+                sed -i '/^<manifest /s/target-level="5"/target-level="6"/' "$device_manifest" ||
+                    return 1
+            fi
 
             # LGDoze still shows this dialog, but Android 17's shared
             # DeviceSettings library no longer supplies its strings.

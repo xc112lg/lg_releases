@@ -214,6 +214,21 @@ endif
             # removed Configstore, so neither legacy package is needed.
             sed -i -E '/^# (Configstore|System Suspend)$/{N;N;/\nPRODUCT_PACKAGES \+= \\\n[[:blank:]]+(disable_configstore|android\.system\.suspend@1\.0)$/d;}' \
                 device/lge/msm8996-common/msm8996.mk || return 1
+
+            # LGDoze still shows this dialog, but Android 17's shared
+            # DeviceSettings library no longer supplies its strings.
+            local doze_values=device/lge/msm8996-common/doze/res/values
+            if [[ ! -f "$doze_values/legacy_doze_help.xml" ]]; then
+                mkdir -p "$doze_values" || return 1
+                cat > "$doze_values/legacy_doze_help.xml" <<'EOF' || return 1
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="doze_settings_help_title">Help</string>
+    <string name="doze_settings_help_text">These features use sensor events to launch a doze notification pulse. The chosen sensor is only enabled when the device receives a notification, this helps to reduce battery usage. There is also an option to enable the chosen sensor as soon as the screen turns off, this will cause higher battery usage.</string>
+</resources>
+EOF
+            fi
+
             sed -i 's|"${MAINTAINER:-}"|"xc112lg"|' vendor/lineage/build/tools/createjson.sh
             ;;
         shinkai)

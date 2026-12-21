@@ -212,8 +212,12 @@ endif
             fi
             # Android 17 ships AIDL System Suspend from base_system.mk and has
             # removed Configstore, so neither legacy package is needed.
-            sed -i -E '/^# (Configstore|System Suspend)$/{N;N;/\nPRODUCT_PACKAGES \+= \\\n[[:blank:]]+(disable_configstore|android\.system\.suspend@1\.0)$/d;}' \
-                device/lge/msm8996-common/msm8996.mk || return 1
+            local product_makefile=device/lge/msm8996-common/msm8996.mk
+            [[ -f "$product_makefile" ]] || return 1
+            if grep -Eq '^[[:blank:]]+(disable_configstore|android\.system\.suspend@1\.0)$' "$product_makefile"; then
+                sed -i -E '/^# (Configstore|System Suspend)$/{N;N;/\nPRODUCT_PACKAGES \+= \\\n[[:blank:]]+(disable_configstore|android\.system\.suspend@1\.0)$/d;}' \
+                    "$product_makefile" || return 1
+            fi
 
             # LGDoze still shows this dialog, but Android 17's shared
             # DeviceSettings library no longer supplies its strings.

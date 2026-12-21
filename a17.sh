@@ -218,6 +218,13 @@ endif
                 sed -i -E '/^# (Configstore|System Suspend)$/{N;N;/\nPRODUCT_PACKAGES \+= \\\n[[:blank:]]+(disable_configstore|android\.system\.suspend@1\.0)$/d;}' \
                     "$product_makefile" || return 1
             fi
+            # The msm8996 policy has no vendor_persist_camera_prop type.
+            local flags_policy=device/lge/msm8996-common/sepolicy/vendor/flags_health_check.te
+            local stale_rule='get_prop(flags_health_check, vendor_persist_camera_prop)'
+            if grep -Fxq "$stale_rule" "$flags_policy"; then
+                sed -i '/^get_prop(flags_health_check, vendor_persist_camera_prop)$/d' "$flags_policy" ||
+                    return 1
+            fi
 
             # LGDoze still shows this dialog, but Android 17's shared
             # DeviceSettings library no longer supplies its strings.

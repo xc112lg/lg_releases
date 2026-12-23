@@ -294,7 +294,7 @@ build_rom() {
             m installclean || die "Installclean failed for $dev."
             ax -br || die "Axion build failed for $dev."
         else
-            lunch "lineage_$dev" cp2a userdebug || die "Lunch failed for $dev."
+            lunch "lineage_$dev" cp2a eng || die "Lunch failed for $dev."
             m installclean || die "Installclean failed for $dev."
             m "$goal" || die "Build failed for $dev."
         fi

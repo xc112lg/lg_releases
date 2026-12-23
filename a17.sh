@@ -83,10 +83,14 @@ load_env() {
 }
 
 init_sources() {
-    local url branch
+    local url branch overlay_branch=ll
     case "$TARGET" in
         lineage)   url=https://github.com/LineageOS/android.git; branch=lineage-24.0 ;;
-        crdroid)   url=https://github.com/crdroidandroid/android.git; branch=17.0 ;;
+        crdroid)
+            url=https://github.com/crdroidandroid/android.git
+            branch=17.0
+            overlay_branch=crdroid-17
+            ;;
         evolution) url=https://github.com/Evolution-X/manifest.git; branch=cnb ;;
         axion)     url=https://github.com/AxionAOSP/android.git; branch=lineage-24.0 ;;
         shinkai)   url=https://github.com/ShinkaiProject/shinkai_manifest.git; branch=heptakaideka ;;
@@ -113,10 +117,10 @@ init_sources() {
     mkdir -p .repo/local_manifests || die "Could not create the local manifest directory."
 
     local overlay="$stage_dir/lg-manifests"
-    git clone --quiet --depth 1 -b ll https://github.com/xc112lg/local_manifests.git "$overlay" ||
-        die "Could not fetch the LG ll local manifest."
+    git clone --quiet --depth 1 -b "$overlay_branch" https://github.com/xc112lg/local_manifests.git "$overlay" ||
+        die "Could not fetch the LG $overlay_branch local manifest."
     prepare_local_manifest "$overlay/local_manifests.xml" "$stage_dir/local_manifests.xml" ||
-        die "Could not adapt the ll manifest for Android 17."
+        die "Could not adapt the $overlay_branch manifest for Android 17."
     mv -- "$stage_dir/local_manifests.xml" .repo/local_manifests/local_manifests.xml ||
         die "Could not install the Android 17 local manifest."
 

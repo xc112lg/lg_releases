@@ -31,8 +31,154 @@
 # Override the release repo without editing the script:
 #   RELEASE_REPO=some_other_repo ./build.sh lunaris
 # ==============================================================================
+set +x
 #set -euo pipefail
 shopt -s nullglob
+
+# ------------------------------------------------------------------------------
+# Log redaction and Ctrl+C handling (ported from the other blossom script).
+# All script output goes through redact_build_output, which replaces exported
+# values, .env values and token-shaped strings before they reach the terminal
+# or a log, and drops lines that print exports or env assignments.
+# ------------------------------------------------------------------------------
+redact_build_output() {
+    python3 -u /dev/fd/3 3<<'PY'
+import base64
+import os
+from pathlib import Path
+import re
+import shlex
+import signal
+import sys
+
+# Ctrl+C is delivered to the whole process group, including this filter. Ignore
+# it so redaction keeps running until the script's output pipe closes.
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+secret_name = re.compile(
+    r"(?:TOKEN|SECRET|PASSWORD|CREDENTIALS?|API[_-]?KEY|ACCESS[_-]?KEY|PRIVATE[_-]?KEY|AUTHORIZATION)(?:$|_)|^RBE_remote_headers$",
+    re.IGNORECASE,
+)
+secrets = set()
+short_values = set()
+exported_names = set(os.environ)
+
+
+def remember(name, value):
+    # Cover every exported value, not just names ending in TOKEN or SECRET.
+    # Very short/common values are also removed as standalone tokens.
+    # This deliberately favors confidentiality over unmodified diagnostics.
+    if not value:
+        return
+    for part in (value, *value.splitlines()):
+        if len(part) >= 4:
+            secrets.add(part)
+        elif part:
+            short_values.add(part)
+    if secret_name.search(name):
+        if name.upper() in ("GH_TOKEN", "GITHUB_TOKEN"):
+            secrets.add(base64.b64encode(f"x-access-token:{value}".encode()).decode())
+        # RBE headers sometimes expose the API key without its header prefix.
+        for key in re.findall(r"(?i)x-buildbuddy-api-key\s*[:=]\s*([^,;\s]+)", value):
+            secrets.add(key.strip("'\""))
+
+
+for name, value in os.environ.items():
+    remember(name, value)
+
+env_file = next((path for path in (Path(".env"), Path("../.env")) if path.is_file()), None)
+if env_file:
+    for line in env_file.read_text().splitlines():
+        entry = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)", line)
+        if not entry:
+            continue
+        try:
+            fields = shlex.split(entry[2], comments=True)
+        except ValueError:
+            continue
+        exported_names.add(entry[1])
+        remember(entry[1], " ".join(fields))
+
+# Ninja/Soong can print a failed shell command with every export embedded in
+# one long line. Drop the entire line, not just the first assignment.
+ansi = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+export_command = re.compile(
+    r"\bexport\s*(?=\s|$)|\b(?:declare|typeset)\s+-[A-Za-z]*x[A-Za-z]*(?=\s|$)"
+)
+bare_assignment = re.compile(
+    r"^\s*(?:[+]+\s*)?(?:['\"])?[A-Za-z_][A-Za-z0-9_]*\s*="
+)
+env_command = re.compile(r"\b(?:env|printenv)\b[^\n]*\b[A-Za-z_][A-Za-z0-9_]*\s*=")
+secret_assignment = re.compile(
+    r"(?i)\b(?:[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|CREDENTIALS?|API[_-]?KEY|ACCESS[_-]?KEY|PRIVATE[_-]?KEY)|"
+    r"RBE_remote_headers|x-buildbuddy-api-key)\s*[:=]"
+)
+exported_assignment = re.compile(
+    r"(?<![\w])(?:" + "|".join(re.escape(name) for name in sorted(exported_names, key=len, reverse=True))
+    + r")\s*="
+)
+token_formats = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|"
+    r"[0-9]{7,12}:[A-Za-z0-9_-]{25,})\b"
+)
+auth_headers = re.compile(r"(?i)(Authorization:\s*(?:Basic|Bearer)\s+)[A-Za-z0-9+/=_-]+")
+secrets = sorted(filter(None, secrets), key=len, reverse=True)
+# One regex avoids repeatedly scanning every line for every value.
+value_pattern = re.compile("|".join(re.escape(value) for value in secrets)) if secrets else None
+short_pattern = (
+    re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(v) for v in sorted(short_values, key=len, reverse=True)) + r")(?![A-Za-z0-9_])")
+    if short_values else None
+)
+
+# A multiline export can contain a quoted literal or a backslash continuation.
+# Keep dropping its continuation lines until the shell quoting is closed.
+quote = None
+continued = False
+
+def continuation_state(line, quote):
+    escaped = False
+    for ch in line.rstrip("\r\n"):
+        if escaped:
+            escaped = False
+        elif ch == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if ch == quote:
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+    return quote, escaped
+
+for line in sys.stdin:
+    plain = ansi.sub("", line)
+    # Do not emit raw export/declare commands, environment dumps, or a failed
+    # build command containing an exported variable assignment.
+    if continued or quote or export_command.search(plain) or bare_assignment.search(plain) or env_command.search(plain) or exported_assignment.search(plain) or secret_assignment.search(plain):
+        quote, continued = continuation_state(plain, quote)
+        continue
+
+    # Also scrub sensitive values when tools print them without a variable name.
+    if plain.strip() in short_values:
+        continue
+    if value_pattern:
+        line = value_pattern.sub("[redacted]", line)
+    if short_pattern:
+        line = short_pattern.sub("[redacted]", line)
+    line = token_formats.sub("[redacted]", line)
+    line = auth_headers.sub(r"\1[redacted]", line)
+    sys.stdout.write(line)
+
+PY
+}
+
+on_interrupt() {
+    trap '' INT TERM
+    printf '\nBuild cancelled.\n'
+    exit "$1"
+}
+trap 'on_interrupt 130' INT
+trap 'on_interrupt 143' TERM
 
 TARGET="${1:-}"
 MODE="${2:-build}"
@@ -133,6 +279,9 @@ load_env() {
         echo env missing
         exit 1
     fi
+    # Notification credentials are interpolated by this shell, so build tools
+    # do not need them in their environment.
+    export -n TELEGRAM_BOT_TOKEN TELEGRAPH_TOKEN
     # Runs in both build and upload modes — ensures auth is set before any
     # git clone / git push, even when common_prep() is skipped (upload mode).
     setup_git_auth
@@ -161,6 +310,9 @@ common_env_exports() {
 
     #ource <(curl -sf https://raw.githubusercontent.com/xc112lg/scripts/refs/heads/lunaris/rbe8.sh) >/dev/null 2>&1
     source <(curl -sf https://raw.githubusercontent.com/xc112lg/lg_releases/refs/heads/main/rbe_env.sh) >/dev/null 2>&1
+    set +x
+    # Restart the filter so it also learns the RBE variables exported above.
+    exec > >(redact_build_output) 2>&1
 }
 
 fixesdev() {
@@ -986,7 +1138,14 @@ sed -E -i '/^cc_prebuilt_library_shared \{$/{N; /\n    name: "libprotobuf-cpp-(f
 # ------------------------------------------------------------------------------
 # Dispatch
 # ------------------------------------------------------------------------------
+if ! command -v python3 >/dev/null; then
+    echo "Python 3 is required to redact build output."
+    exit 1
+fi
+exec > >(redact_build_output) 2>&1
 load_env
+set +x
+exec > >(redact_build_output) 2>&1
 
 if [ "$MODE" = "upload" ]; then
     echo "▶ Starting blossom upload-only: $TARGET"

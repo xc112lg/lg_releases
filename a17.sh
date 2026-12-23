@@ -20,7 +20,7 @@ SOURCE_ROOT="$PWD"
 
 declare -A ROM_DEVICES=(
     [lineage]="h872 h870 us997 h873 h870d h830 h850"
-    [crdroid]="h872 h870 us997 h873 h870d"
+    [crdroid]="h872"
     [evolution]="h872 h870 us997 h873 h870d"
     [axion]="h872 h870 us997 h873 h870d h830 h850"
     [shinkai]="h872 h870 us997 h873 h870d"

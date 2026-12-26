@@ -9,7 +9,7 @@ _qpr2_setup() {
     fi
     [[ $(git -C "$dir" remote get-url origin) == "$repo" ]] || return 1
     git -C "$dir" pull --ff-only origin "$branch" || return 1
-    for patch_file in "$dir"/patches/{qpr2-cronet-hardening,android-rbe-buildbuddyfix-defaults}.patch; do
+    for patch_file in "$dir"/patches/android-rbe-buildbuddyfix-defaults.patch; do
         if patch --dry-run -R -f -p1 < "$patch_file" >/dev/null 2>/dev/null; then
             continue
         fi
@@ -37,8 +37,8 @@ export RBE_cas_concurrency=100
 export RBE_download_buffer_size=50000
 
 # 2. BuildBuddy Service & Auth
-#export RBE_DIR="prebuilts/remoteexecution-client/buildbuddyfix"
-export RBE_DIR="$(pwd)/prebuilts/remoteexecution-client/buildbuddyfix"
+#export RBE_DIR="prebuilts/remoteexecution-client/buildbuddyfix-qpr2"
+export RBE_DIR="$(pwd)/prebuilts/remoteexecution-client/buildbuddyfix-qpr2"
 export RBE_service="remote.buildbuddy.io:443"
 export RBE_remote_headers="x-buildbuddy-api-key=$BUILDBUDDY_API_KEY"
 export RBE_service_no_auth=true
